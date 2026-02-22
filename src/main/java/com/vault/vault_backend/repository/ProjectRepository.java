@@ -10,5 +10,6 @@ import java.util.Optional;
 public interface ProjectRepository extends JpaRepository<Project, Long> {
     List<Project> findAllByUserIdOrderByCreatedAtDesc(Long userId);
     Optional<Project> findByPublicKey(String publicKey);
+    Optional<Project> findBySecretKey(String secretKey);
     boolean existsByNameAndUserId(String name, Long userId);
 }
