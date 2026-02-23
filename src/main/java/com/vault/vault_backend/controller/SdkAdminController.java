@@ -64,4 +64,15 @@ public class SdkAdminController {
     ) {
         return ResponseEntity.ok(sdkAdminService.verifyToken(secretKey, body.get("token")));
     }
+
+    @GetMapping("/users/search")
+    @Operation(summary = "Rechercher des utilisateurs avec pagination")
+    public ResponseEntity<?> searchUsers(
+            @RequestHeader("X-Secret-Key") String secretKey,
+            @RequestParam(defaultValue = "") String query,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size
+    ) {
+        return ResponseEntity.ok(sdkAdminService.searchUsers(secretKey, query, page, size));
+    }
 }

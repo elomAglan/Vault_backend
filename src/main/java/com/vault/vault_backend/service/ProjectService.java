@@ -90,4 +90,36 @@ public class ProjectService {
                 .createdAt(project.getCreatedAt())
                 .build();
     }
+
+    private ProjectResponseDTO mapToDTO(Project project) {
+        return ProjectResponseDTO.builder()
+                .id(project.getId())
+                .name(project.getName())
+                .publicKey(project.getPublicKey())
+                .secretKey(project.getSecretKey())
+                .authProviders(project.getAuthProviders())
+                .theme(project.getTheme())
+                .primaryColor(project.getPrimaryColor())
+                .createdAt(project.getCreatedAt())
+                .build();
+    }
+
+    @Transactional
+    public ProjectResponseDTO updateProject(Long id, CreateProjectDTO dto) {
+        User user = getCurrentUser();
+        Project project = projectRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Projet introuvable"));
+
+        if (!project.getUser().getId().equals(user.getId())) {
+            throw new RuntimeException("Accès refusé");
+        }
+
+        project.setName(dto.getName());
+        project.setAuthProviders(dto.getAuthProviders());
+        project.setTheme(dto.getTheme());
+        project.setPrimaryColor(dto.getPrimaryColor());
+
+        Project updated = projectRepository.save(project);
+        return mapToDTO(updated);
+    }
 }
