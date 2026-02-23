@@ -11,5 +11,7 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
     List<Project> findAllByUserIdOrderByCreatedAtDesc(Long userId);
     Optional<Project> findByPublicKey(String publicKey);
     Optional<Project> findBySecretKey(String secretKey);
+    void deleteAllByUserId(Long userId);
     boolean existsByNameAndUserId(String name, Long userId);
+
 }

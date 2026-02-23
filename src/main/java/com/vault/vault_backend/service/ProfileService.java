@@ -3,9 +3,11 @@ package com.vault.vault_backend.service;
 import com.vault.vault_backend.dto.ChangePasswordDTO;
 import com.vault.vault_backend.dto.ProfileResponseDTO;
 import com.vault.vault_backend.dto.UpdateProfileDTO;
+import com.vault.vault_backend.dto.UpdateSettingsDTO;
 import com.vault.vault_backend.model.User;
-import com.vault.vault_backend.repository.UserRepository;
+import com.vault.vault_backend.repository.ProjectRepository;
 import com.vault.vault_backend.repository.TokenRepository;
+import com.vault.vault_backend.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -19,13 +21,13 @@ public class ProfileService {
 
     private final UserRepository userRepository;
     private final TokenRepository tokenRepository;
+    private final ProjectRepository projectRepository;
     private final PasswordEncoder passwordEncoder;
 
     // ===================== GET PROFILE =====================
 
     public ProfileResponseDTO getProfile() {
-        User user = getCurrentUser();
-        return toDTO(user);
+        return toDTO(getCurrentUser());
     }
 
     // ===================== UPDATE PROFILE =====================
@@ -34,7 +36,6 @@ public class ProfileService {
     public ProfileResponseDTO updateProfile(UpdateProfileDTO dto) {
         User user = getCurrentUser();
 
-        // Vérifier si le nouvel email est déjà pris par quelqu'un d'autre
         if (!user.getEmail().equals(dto.getEmail())) {
             if (userRepository.existsByEmail(dto.getEmail())) {
                 throw new RuntimeException("Cet email est déjà utilisé");
@@ -61,8 +62,35 @@ public class ProfileService {
         user.setPassword(passwordEncoder.encode(dto.getNewPassword()));
         userRepository.save(user);
 
-        // Révoquer tous les tokens pour forcer la reconnexion
         tokenRepository.revokeAllUserTokens(user.getId());
+    }
+
+    // ===================== GET SETTINGS =====================
+
+    public ProfileResponseDTO getSettings() {
+        return toDTO(getCurrentUser());
+    }
+
+    // ===================== UPDATE SETTINGS =====================
+
+    @Transactional
+    public ProfileResponseDTO updateSettings(UpdateSettingsDTO dto) {
+        User user = getCurrentUser();
+        user.setCompanyName(dto.getCompanyName());
+        user.setWebsite(dto.getWebsite());
+        user.setSupportEmail(dto.getSupportEmail());
+        user.setDescription(dto.getDescription());
+        return toDTO(userRepository.save(user));
+    }
+
+    // ===================== DELETE ACCOUNT =====================
+
+    @Transactional
+    public void deleteAccount() {
+        User user = getCurrentUser();
+        tokenRepository.revokeAllUserTokens(user.getId());
+        projectRepository.deleteAllByUserId(user.getId());
+        userRepository.delete(user);
     }
 
     // ===================== UTILITAIRES =====================
@@ -81,6 +109,10 @@ public class ProfileService {
                 .email(user.getEmail())
                 .role(user.getRole().name())
                 .createdAt(user.getCreatedAt())
+                .companyName(user.getCompanyName())
+                .website(user.getWebsite())
+                .supportEmail(user.getSupportEmail())
+                .description(user.getDescription())
                 .build();
     }
 }
