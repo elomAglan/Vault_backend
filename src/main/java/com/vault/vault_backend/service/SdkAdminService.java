@@ -3,12 +3,16 @@ package com.vault.vault_backend.service;
 import com.vault.vault_backend.dto.SdkAdminUserDTO;
 import com.vault.vault_backend.model.Project;
 import com.vault.vault_backend.model.ProjectUser;
+import com.vault.vault_backend.model.WebhookEvent;
 import com.vault.vault_backend.repository.ProjectRepository;
 import com.vault.vault_backend.repository.ProjectUserRepository;
 import com.vault.vault_backend.util.JwtUtil;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -19,6 +23,7 @@ public class SdkAdminService {
     private final ProjectRepository projectRepository;
     private final ProjectUserRepository projectUserRepository;
     private final JwtUtil jwtUtil;
+    private final WebhookService webhookService;
 
     // ===================== LISTER =====================
 
@@ -39,6 +44,10 @@ public class SdkAdminService {
                 .findByEmailAndProjectId(email, project.getId())
                 .orElseThrow(() -> new RuntimeException("Utilisateur introuvable"));
         projectUserRepository.delete(user);
+
+        webhookService.send(project.getId(), WebhookEvent.USER_DELETED, Map.of(
+                "email", email
+        ));
     }
 
     // ===================== DÉSACTIVER =====================
@@ -51,6 +60,10 @@ public class SdkAdminService {
                 .orElseThrow(() -> new RuntimeException("Utilisateur introuvable"));
         user.setEnabled(false);
         projectUserRepository.save(user);
+
+        webhookService.send(project.getId(), WebhookEvent.USER_DISABLED, Map.of(
+                "email", email
+        ));
     }
 
     // ===================== ACTIVER =====================
@@ -63,6 +76,10 @@ public class SdkAdminService {
                 .orElseThrow(() -> new RuntimeException("Utilisateur introuvable"));
         user.setEnabled(true);
         projectUserRepository.save(user);
+
+        webhookService.send(project.getId(), WebhookEvent.USER_ENABLED, Map.of(
+                "email", email
+        ));
     }
 
     // ===================== VÉRIFIER TOKEN =====================
@@ -98,5 +115,20 @@ public class SdkAdminService {
                 .enabled(user.isEnabled())
                 .createdAt(user.getCreatedAt())
                 .build();
+    }
+
+    public Map<String, Object> searchUsers(String secretKey, String query, int page, int size) {
+        Project project = getProjectBySecretKey(secretKey);
+
+        Page<ProjectUser> result = projectUserRepository.searchByProjectId(
+                project.getId(), query, PageRequest.of(page, size)
+        );
+
+        Map<String, Object> response = new HashMap<>();
+        response.put("users", result.getContent().stream().map(this::toDTO).toList());
+        response.put("totalElements", result.getTotalElements());
+        response.put("totalPages", result.getTotalPages());
+        response.put("currentPage", page);
+        return response;
     }
 }

@@ -40,4 +40,16 @@ public class ProjectController {
         projectService.deleteProject(id);
         return ResponseEntity.ok("Projet supprimé");
     }
+
+    @PutMapping("/{id}")
+    @Operation(summary = "Modifier un projet")
+    @SecurityRequirement(name = "bearerAuth")
+    public ResponseEntity<ProjectResponseDTO> updateProject(
+            @PathVariable Long id,
+            @Valid @RequestBody CreateProjectDTO dto
+    ) {
+        return ResponseEntity.ok(projectService.updateProject(id, dto));
+    }
+
+
 }

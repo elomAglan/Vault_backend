@@ -5,6 +5,7 @@ import com.vault.vault_backend.dto.SdkLoginDTO;
 import com.vault.vault_backend.dto.SdkRegisterDTO;
 import com.vault.vault_backend.model.Project;
 import com.vault.vault_backend.model.ProjectUser;
+import com.vault.vault_backend.model.WebhookEvent;
 import com.vault.vault_backend.repository.ProjectRepository;
 import com.vault.vault_backend.repository.ProjectUserRepository;
 import com.vault.vault_backend.util.JwtUtil;
@@ -14,6 +15,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Map;
+
 @Service
 @RequiredArgsConstructor
 public class SdkAuthService {
@@ -22,6 +25,7 @@ public class SdkAuthService {
     private final ProjectUserRepository projectUserRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtUtil jwtUtil;
+    private final WebhookService webhookService;
 
     // ===================== REGISTER =====================
 
@@ -44,6 +48,12 @@ public class SdkAuthService {
 
         projectUserRepository.save(user);
 
+        webhookService.send(project.getId(), WebhookEvent.USER_CREATED, Map.of(
+                "email", user.getEmail(),
+                "firstName", user.getFirstName(),
+                "lastName", user.getLastName()
+        ));
+
         return buildResponse(user);
     }
 
@@ -64,6 +74,10 @@ public class SdkAuthService {
         if (!user.isEnabled()) {
             throw new RuntimeException("Compte désactivé");
         }
+
+        webhookService.send(project.getId(), WebhookEvent.USER_LOGIN, Map.of(
+                "email", user.getEmail()
+        ));
 
         return buildResponse(user);
     }
