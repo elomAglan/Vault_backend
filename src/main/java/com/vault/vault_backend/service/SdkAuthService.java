@@ -9,6 +9,7 @@ import com.vault.vault_backend.model.WebhookEvent;
 import com.vault.vault_backend.repository.ProjectRepository;
 import com.vault.vault_backend.repository.ProjectUserRepository;
 import com.vault.vault_backend.util.JwtUtil;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -26,6 +27,7 @@ public class SdkAuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtUtil jwtUtil;
     private final WebhookService webhookService;
+    private final SdkSessionService sdkSessionService;
 
     // ===================== REGISTER =====================
 
@@ -60,7 +62,7 @@ public class SdkAuthService {
     // ===================== LOGIN =====================
 
     @Transactional
-    public SdkAuthResponseDTO login(String publicKey, SdkLoginDTO dto) {
+    public SdkAuthResponseDTO login(String publicKey, SdkLoginDTO dto, HttpServletRequest request) {
         Project project = getProjectByPublicKey(publicKey);
 
         ProjectUser user = projectUserRepository
@@ -78,6 +80,13 @@ public class SdkAuthService {
         webhookService.send(project.getId(), WebhookEvent.USER_LOGIN, Map.of(
                 "email", user.getEmail()
         ));
+
+        sdkSessionService.createSession(
+                project.getId(),
+                user.getEmail(),
+                request.getRemoteAddr(),
+                request.getHeader("User-Agent")
+        );
 
         return buildResponse(user);
     }

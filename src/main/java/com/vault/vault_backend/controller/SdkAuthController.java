@@ -6,6 +6,7 @@ import com.vault.vault_backend.dto.SdkRegisterDTO;
 import com.vault.vault_backend.service.SdkAuthService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -32,8 +33,9 @@ public class SdkAuthController {
     @Operation(summary = "Connexion via SDK")
     public ResponseEntity<SdkAuthResponseDTO> login(
             @PathVariable String publicKey,
-            @Valid @RequestBody SdkLoginDTO dto
+            @Valid @RequestBody SdkLoginDTO dto,
+            HttpServletRequest request
     ) {
-        return ResponseEntity.ok(sdkAuthService.login(publicKey, dto));
+        return ResponseEntity.ok(sdkAuthService.login(publicKey, dto, request));
     }
 }
