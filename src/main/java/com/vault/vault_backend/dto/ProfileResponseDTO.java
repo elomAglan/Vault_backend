@@ -13,4 +13,8 @@ public class ProfileResponseDTO {
     private String email;
     private String role;
     private LocalDateTime createdAt;
+    private String companyName;
+    private String website;
+    private String supportEmail;
+    private String description;
 }

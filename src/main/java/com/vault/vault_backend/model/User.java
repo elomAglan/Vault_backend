@@ -57,4 +57,9 @@ public class User {
     protected void onUpdate() {
         updatedAt = LocalDateTime.now();
     }
+
+    private String companyName;
+    private String website;
+    private String supportEmail;
+    private String description;
 }

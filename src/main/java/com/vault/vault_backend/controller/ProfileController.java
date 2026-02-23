@@ -3,6 +3,7 @@ package com.vault.vault_backend.controller;
 import com.vault.vault_backend.dto.ChangePasswordDTO;
 import com.vault.vault_backend.dto.ProfileResponseDTO;
 import com.vault.vault_backend.dto.UpdateProfileDTO;
+import com.vault.vault_backend.dto.UpdateSettingsDTO;
 import com.vault.vault_backend.service.ProfileService;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -39,6 +40,24 @@ public class ProfileController {
             @Valid @RequestBody ChangePasswordDTO dto
     ) {
         profileService.changePassword(dto);
-        return ResponseEntity.ok(Map.of("message", "Mot de passe modifié avec succès"));
+        return ResponseEntity.ok(Map.of("message", "Mot de passe modifie avec succes"));
+    }
+
+    @GetMapping("/settings")
+    public ResponseEntity<ProfileResponseDTO> getSettings() {
+        return ResponseEntity.ok(profileService.getSettings());
+    }
+
+    @PutMapping("/settings")
+    public ResponseEntity<ProfileResponseDTO> updateSettings(
+            @RequestBody UpdateSettingsDTO dto
+    ) {
+        return ResponseEntity.ok(profileService.updateSettings(dto));
+    }
+
+    @DeleteMapping("/account")
+    public ResponseEntity<?> deleteAccount() {
+        profileService.deleteAccount();
+        return ResponseEntity.ok(Map.of("message", "Compte supprime avec succes"));
     }
 }
