@@ -7,7 +7,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -36,4 +36,17 @@ public interface ProjectUserRepository extends JpaRepository<ProjectUser, Long> 
             @Param("projectId") Long projectId,
             Pageable pageable
     );
+
+    @Query("SELECT COUNT(u) FROM ProjectUser u WHERE u.project.id IN " +
+            "(SELECT p.id FROM Project p WHERE p.user.email = :email)")
+    long countAllByOwnerEmail(@Param("email") String email);
+
+    @Query("SELECT FUNCTION('MONTH', u.createdAt) as month, " +
+            "FUNCTION('YEAR', u.createdAt) as year, COUNT(u) as count " +
+            "FROM ProjectUser u WHERE u.project.id IN " +
+            "(SELECT p.id FROM Project p WHERE p.user.email = :email) " +
+            "AND u.createdAt >= :since " +
+            "GROUP BY FUNCTION('YEAR', u.createdAt), FUNCTION('MONTH', u.createdAt) " +
+            "ORDER BY year ASC, month ASC")
+    List<Object[]> countUsersByMonth(@Param("email") String email, @Param("since") LocalDateTime since);
 }
