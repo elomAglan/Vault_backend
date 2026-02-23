@@ -29,4 +29,11 @@ public interface ProjectUserRepository extends JpaRepository<ProjectUser, Long> 
             @Param("query") String query,
             Pageable pageable
     );
+
+    @Query("SELECT u FROM ProjectUser u WHERE u.project.id = :projectId " +
+            "ORDER BY u.createdAt DESC")
+    List<ProjectUser> findRecentByProjectId(
+            @Param("projectId") Long projectId,
+            Pageable pageable
+    );
 }
