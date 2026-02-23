@@ -20,6 +20,7 @@ public class TeamService {
     private final ProjectMemberRepository projectMemberRepository;
     private final TeamInvitationRepository teamInvitationRepository;
     private final UserRepository userRepository;
+    private final EmailService emailService;
 
     // ===================== MEMBRES =====================
 
@@ -60,8 +61,12 @@ public class TeamService {
 
         TeamInvitation saved = teamInvitationRepository.save(invitation);
 
-        // TODO: Envoyer l'email d'invitation avec saved.getToken()
-        // emailService.sendInvitation(dto.getEmail(), saved.getToken(), project.getName())
+        // Envoyer l'email d'invitation
+        emailService.sendTeamInvitation(
+                dto.getEmail(),
+                project.getName(),
+                saved.getToken()
+        );
 
         return toInvitationDTO(saved);
     }
