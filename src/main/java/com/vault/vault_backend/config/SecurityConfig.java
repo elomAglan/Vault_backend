@@ -46,7 +46,8 @@ public class SecurityConfig {
                                 "/swagger-ui.html",
                                 "/v3/api-docs/**",
                                 "/api/auth/password/forgot",
-                                "/api/auth/password/reset"
+                                "/api/auth/password/reset",
+                                "/api/invitations/**"
                         ).permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated()

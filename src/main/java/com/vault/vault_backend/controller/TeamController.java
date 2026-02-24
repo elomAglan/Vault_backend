@@ -54,11 +54,5 @@ public class TeamController {
         return ResponseEntity.ok(Map.of("message", "Invitation annulée"));
     }
 
-    @PostMapping("/accept/{token}")
-    public ResponseEntity<?> acceptInvitation(
-            @PathVariable String token
-    ) {
-        teamService.acceptInvitation(token);
-        return ResponseEntity.ok(Map.of("message", "Invitation acceptée"));
-    }
+
 }
