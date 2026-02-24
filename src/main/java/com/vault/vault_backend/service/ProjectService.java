@@ -113,16 +113,20 @@ public class ProjectService {
     }
 
     private ProjectResponseDTO toDTO(Project project, Long currentUserId) {
+        // On vérifie si l'utilisateur actuel est le propriétaire
+        boolean isOwner = project.getUser().getId().equals(currentUserId);
+
         return ProjectResponseDTO.builder()
                 .id(project.getId())
                 .name(project.getName())
                 .publicKey(project.getPublicKey())
-                .secretKey(project.getSecretKey())
+                // CONDITION : Si c'est le propriétaire, on envoie la clé, sinon null
+                .secretKey(isOwner ? project.getSecretKey() : null)
                 .authProviders(project.getAuthProviders())
                 .theme(project.getTheme())
                 .primaryColor(project.getPrimaryColor())
                 .createdAt(project.getCreatedAt())
-                .owner(project.getUser().getId().equals(currentUserId))
+                .owner(isOwner)
                 .build();
     }
 }
