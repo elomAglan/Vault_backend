@@ -11,5 +11,6 @@ import java.util.Optional;
 public interface ProjectMemberRepository extends JpaRepository<ProjectMember, Long> {
     List<ProjectMember> findAllByProjectId(Long projectId);
     Optional<ProjectMember> findByProjectIdAndUserId(Long projectId, Long userId);
+    List<ProjectMember> findAllByUserId(Long userId);
     boolean existsByProjectIdAndUserId(Long projectId, Long userId);
 }

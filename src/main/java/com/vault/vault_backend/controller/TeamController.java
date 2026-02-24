@@ -54,5 +54,23 @@ public class TeamController {
         return ResponseEntity.ok(Map.of("message", "Invitation annulée"));
     }
 
+    @DeleteMapping("/members/{memberId}")
+    public ResponseEntity<?> removeMember(
+            @PathVariable Long projectId,
+            @PathVariable Long memberId
+    ) {
+        teamService.removeMember(projectId, memberId);
+        return ResponseEntity.ok(Map.of("message", "Membre retiré"));
+    }
 
+    @PatchMapping("/members/{memberId}/role")
+    public ResponseEntity<TeamMemberResponseDTO> changeMemberRole(
+            @PathVariable Long projectId,
+            @PathVariable Long memberId,
+            @RequestBody Map<String, String> body
+    ) {
+        return ResponseEntity.ok(
+                teamService.changeMemberRole(projectId, memberId, body.get("role"))
+        );
+    }
 }
