@@ -57,6 +57,8 @@ public class Project {
         updatedAt = LocalDateTime.now();
     }
 
+    private String redirectUrl;
+
     @PreUpdate
     protected void onUpdate() {
         updatedAt = LocalDateTime.now();
