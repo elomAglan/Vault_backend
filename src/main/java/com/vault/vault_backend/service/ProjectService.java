@@ -3,7 +3,9 @@ package com.vault.vault_backend.service;
 import com.vault.vault_backend.dto.CreateProjectDTO;
 import com.vault.vault_backend.dto.ProjectResponseDTO;
 import com.vault.vault_backend.model.Project;
+import com.vault.vault_backend.model.ProjectMember;
 import com.vault.vault_backend.model.User;
+import com.vault.vault_backend.repository.ProjectMemberRepository;
 import com.vault.vault_backend.repository.ProjectRepository;
 import com.vault.vault_backend.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -13,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
@@ -20,6 +23,8 @@ public class ProjectService {
 
     private final ProjectRepository projectRepository;
     private final UserRepository userRepository;
+    private final ProjectMemberRepository projectMemberRepository;
+    private final ProjectAccessService projectAccessService;
 
     // ===================== CRÉER =====================
 
@@ -42,30 +47,59 @@ public class ProjectService {
                 .build();
 
         projectRepository.save(project);
-        return toDTO(project);
+        return toDTO(project, user.getId());
     }
 
     // ===================== LISTER =====================
 
     public List<ProjectResponseDTO> getMyProjects() {
         User user = getCurrentUser();
-        return projectRepository.findAllByUserIdOrderByCreatedAtDesc(user.getId())
+
+        List<Project> ownedProjects = projectRepository
+                .findAllByUserIdOrderByCreatedAtDesc(user.getId());
+
+        List<Project> memberProjects = projectMemberRepository
+                .findAllByUserId(user.getId())
                 .stream()
-                .map(this::toDTO)
+                .map(ProjectMember::getProject)
                 .toList();
+
+        return Stream.concat(ownedProjects.stream(), memberProjects.stream())
+                .distinct()
+                .map(p -> toDTO(p, user.getId()))
+                .toList();
+    }
+
+    // ===================== MODIFIER =====================
+
+    @Transactional
+    public ProjectResponseDTO updateProject(Long id, CreateProjectDTO dto) {
+        if (!projectAccessService.isOwner(id)) {
+            throw new RuntimeException("Seul le propriétaire peut modifier un projet");
+        }
+
+        Project project = projectRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Projet introuvable"));
+
+        project.setName(dto.getName());
+        project.setAuthProviders(dto.getAuthProviders());
+        project.setTheme(dto.getTheme());
+        project.setPrimaryColor(dto.getPrimaryColor());
+
+        User user = getCurrentUser();
+        return toDTO(projectRepository.save(project), user.getId());
     }
 
     // ===================== SUPPRIMER =====================
 
     @Transactional
     public void deleteProject(Long projectId) {
-        User user = getCurrentUser();
+        if (!projectAccessService.isOwner(projectId)) {
+            throw new RuntimeException("Seul le propriétaire peut supprimer un projet");
+        }
+
         Project project = projectRepository.findById(projectId)
                 .orElseThrow(() -> new RuntimeException("Projet introuvable"));
-
-        if (!project.getUser().getId().equals(user.getId())) {
-            throw new RuntimeException("Accès refusé");
-        }
 
         projectRepository.delete(project);
     }
@@ -78,7 +112,7 @@ public class ProjectService {
                 .orElseThrow(() -> new RuntimeException("Utilisateur introuvable"));
     }
 
-    private ProjectResponseDTO toDTO(Project project) {
+    private ProjectResponseDTO toDTO(Project project, Long currentUserId) {
         return ProjectResponseDTO.builder()
                 .id(project.getId())
                 .name(project.getName())
@@ -88,38 +122,7 @@ public class ProjectService {
                 .theme(project.getTheme())
                 .primaryColor(project.getPrimaryColor())
                 .createdAt(project.getCreatedAt())
+                .owner(project.getUser().getId().equals(currentUserId))
                 .build();
-    }
-
-    private ProjectResponseDTO mapToDTO(Project project) {
-        return ProjectResponseDTO.builder()
-                .id(project.getId())
-                .name(project.getName())
-                .publicKey(project.getPublicKey())
-                .secretKey(project.getSecretKey())
-                .authProviders(project.getAuthProviders())
-                .theme(project.getTheme())
-                .primaryColor(project.getPrimaryColor())
-                .createdAt(project.getCreatedAt())
-                .build();
-    }
-
-    @Transactional
-    public ProjectResponseDTO updateProject(Long id, CreateProjectDTO dto) {
-        User user = getCurrentUser();
-        Project project = projectRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Projet introuvable"));
-
-        if (!project.getUser().getId().equals(user.getId())) {
-            throw new RuntimeException("Accès refusé");
-        }
-
-        project.setName(dto.getName());
-        project.setAuthProviders(dto.getAuthProviders());
-        project.setTheme(dto.getTheme());
-        project.setPrimaryColor(dto.getPrimaryColor());
-
-        Project updated = projectRepository.save(project);
-        return mapToDTO(updated);
     }
 }

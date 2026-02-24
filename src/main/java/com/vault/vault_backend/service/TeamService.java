@@ -21,11 +21,14 @@ public class TeamService {
     private final TeamInvitationRepository teamInvitationRepository;
     private final UserRepository userRepository;
     private final EmailService emailService;
+    private final ProjectAccessService projectAccessService;
 
     // ===================== MEMBRES =====================
 
     public List<TeamMemberResponseDTO> getMembers(Long projectId) {
-        getProject(projectId);
+        if (!projectAccessService.hasAccess(projectId)) {
+            throw new RuntimeException("Accès refusé");
+        }
         return projectMemberRepository.findAllByProjectId(projectId)
                 .stream()
                 .map(this::toMemberDTO)
@@ -36,15 +39,18 @@ public class TeamService {
 
     @Transactional
     public InvitationResponseDTO invite(Long projectId, InviteMemberDTO dto) {
-        Project project = getProject(projectId);
+        if (!projectAccessService.isAdminOrOwner(projectId)) {
+            throw new RuntimeException("Accès refusé — rôle insuffisant");
+        }
 
-        // Vérifier si déjà invité
+        Project project = projectRepository.findById(projectId)
+                .orElseThrow(() -> new RuntimeException("Projet introuvable"));
+
         if (teamInvitationRepository.existsByEmailAndProjectIdAndStatus(
                 dto.getEmail(), projectId, InvitationStatus.PENDING)) {
             throw new RuntimeException("Une invitation est déjà en attente pour cet email");
         }
 
-        // Vérifier si déjà membre
         userRepository.findByEmail(dto.getEmail()).ifPresent(user -> {
             if (projectMemberRepository.existsByProjectIdAndUserId(projectId, user.getId())) {
                 throw new RuntimeException("Cet utilisateur est déjà membre du projet");
@@ -61,7 +67,6 @@ public class TeamService {
 
         TeamInvitation saved = teamInvitationRepository.save(invitation);
 
-        // Envoyer l'email d'invitation
         emailService.sendTeamInvitation(
                 dto.getEmail(),
                 project.getName(),
@@ -72,7 +77,9 @@ public class TeamService {
     }
 
     public List<InvitationResponseDTO> getPendingInvitations(Long projectId) {
-        getProject(projectId);
+        if (!projectAccessService.hasAccess(projectId)) {
+            throw new RuntimeException("Accès refusé");
+        }
         return teamInvitationRepository
                 .findAllByProjectIdAndStatus(projectId, InvitationStatus.PENDING)
                 .stream()
@@ -82,7 +89,9 @@ public class TeamService {
 
     @Transactional
     public void cancelInvitation(Long projectId, Long invitationId) {
-        getProject(projectId);
+        if (!projectAccessService.isAdminOrOwner(projectId)) {
+            throw new RuntimeException("Accès refusé — rôle insuffisant");
+        }
         TeamInvitation invitation = teamInvitationRepository.findById(invitationId)
                 .orElseThrow(() -> new RuntimeException("Invitation introuvable"));
         invitation.setStatus(InvitationStatus.CANCELLED);
@@ -121,17 +130,42 @@ public class TeamService {
         teamInvitationRepository.save(invitation);
     }
 
-    // ===================== UTILITAIRES =====================
+    // ===================== MODIFIER RÔLE =====================
 
-    private Project getProject(Long projectId) {
-        String email = SecurityContextHolder.getContext().getAuthentication().getName();
-        Project project = projectRepository.findById(projectId)
-                .orElseThrow(() -> new RuntimeException("Projet introuvable"));
-        if (!project.getUser().getEmail().equals(email)) {
+    @Transactional
+    public TeamMemberResponseDTO changeMemberRole(Long projectId, Long memberId, String role) {
+        if (!projectAccessService.isOwner(projectId)) {
+            throw new RuntimeException("Seul le propriétaire peut modifier les rôles");
+        }
+        ProjectMember member = projectMemberRepository.findById(memberId)
+                .orElseThrow(() -> new RuntimeException("Membre introuvable"));
+
+        if (!member.getProject().getId().equals(projectId)) {
             throw new RuntimeException("Accès refusé");
         }
-        return project;
+
+        member.setRole(MemberRole.valueOf(role.toUpperCase()));
+        return toMemberDTO(projectMemberRepository.save(member));
     }
+
+    // ===================== RETIRER MEMBRE =====================
+
+    @Transactional
+    public void removeMember(Long projectId, Long memberId) {
+        if (!projectAccessService.isAdminOrOwner(projectId)) {
+            throw new RuntimeException("Accès refusé — rôle insuffisant");
+        }
+        ProjectMember member = projectMemberRepository.findById(memberId)
+                .orElseThrow(() -> new RuntimeException("Membre introuvable"));
+
+        if (!member.getProject().getId().equals(projectId)) {
+            throw new RuntimeException("Accès refusé");
+        }
+
+        projectMemberRepository.delete(member);
+    }
+
+    // ===================== UTILITAIRES =====================
 
     private User getCurrentUser() {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();

@@ -18,4 +18,5 @@ public class ProjectResponseDTO {
     private Theme theme;
     private String primaryColor;
     private LocalDateTime createdAt;
+    private boolean owner;
 }
