@@ -22,7 +22,7 @@ public class EmailService {
     @Value("${app.frontend.url}")
     private String frontendUrl;
 
-    // ===================== RESET MOT DE PASSE =====================
+    // ===================== RESET MOT DE PASSE (DEV SECUREVAULT) =====================
 
     @Async
     public void sendPasswordReset(String toEmail, String token) {
@@ -30,7 +30,7 @@ public class EmailService {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
 
-            helper.setFrom(fromEmail);
+            helper.setFrom(String.format("SecureVault <%s>", fromEmail));
             helper.setTo(toEmail);
             helper.setSubject("Réinitialisation de votre mot de passe — SecureVault");
 
@@ -74,7 +74,7 @@ public class EmailService {
         }
     }
 
-    // ===================== INVITATION ÉQUIPE =====================
+    // ===================== INVITATION ÉQUIPE (DEV SECUREVAULT) =====================
 
     @Async
     public void sendTeamInvitation(String toEmail, String projectName, String token) {
@@ -82,9 +82,9 @@ public class EmailService {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
 
-            helper.setFrom(fromEmail);
+            helper.setFrom(String.format("SecureVault <%s>", fromEmail));
             helper.setTo(toEmail);
-            helper.setSubject("Invitation à rejoindre " + projectName + " — SecureVault");
+            helper.setSubject("Invitation à rejoindre " + projectName);
 
             String acceptLink = frontendUrl + "/invite/accept?token=" + token;
 
@@ -96,7 +96,7 @@ public class EmailService {
                     <div style="background: #F8FAFC; padding: 32px; border-radius: 0 0 12px 12px;">
                         <h2 style="color: #1E293B;">Vous êtes invité !</h2>
                         <p style="color: #64748B; line-height: 1.6;">
-                            Vous avez été invité à rejoindre le projet <strong>%s</strong> sur SecureVault.
+                            Vous avez été invité à rejoindre le projet <strong>%s</strong>.
                         </p>
                         <div style="text-align: center; margin: 32px 0;">
                             <a href="%s"
@@ -122,42 +122,45 @@ public class EmailService {
         }
     }
 
+    // ===================== RESET MOT DE PASSE SDK (UTILISATEURS DU DEV) =====================
+
     @Async
     public void sendSdkPasswordReset(String toEmail, String projectName, String token, String redirectUrl) {
         try {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
 
-            helper.setFrom(fromEmail);
+            helper.setFrom(String.format("%s <%s>", projectName, fromEmail));
             helper.setTo(toEmail);
             helper.setSubject("Réinitialisation de votre mot de passe — " + projectName);
 
             String resetLink = redirectUrl + "/reset-password?token=" + token;
 
             String html = """
-            <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-                <div style="background: #0F172A; padding: 32px; text-align: center; border-radius: 12px 12px 0 0;">
-                    <h1 style="color: white; margin: 0; font-size: 24px;">%s</h1>
-                </div>
-                <div style="background: #F8FAFC; padding: 32px; border-radius: 0 0 12px 12px;">
-                    <h2 style="color: #1E293B;">Réinitialisation du mot de passe</h2>
-                    <p style="color: #64748B; line-height: 1.6;">
-                        Cliquez sur le bouton ci-dessous pour réinitialiser votre mot de passe.
-                        Ce lien est valable <strong>30 minutes</strong>.
-                    </p>
-                    <div style="text-align: center; margin: 32px 0;">
-                        <a href="%s"
-                           style="background: #2563EB; color: white; padding: 14px 32px;
-                                  border-radius: 8px; text-decoration: none; font-weight: bold;">
-                            Réinitialiser mon mot de passe
-                        </a>
+                <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+                    <div style="background: #0F172A; padding: 32px; text-align: center; border-radius: 12px 12px 0 0;">
+                        <h1 style="color: white; margin: 0; font-size: 24px;">%s</h1>
                     </div>
-                    <p style="color: #94A3B8; font-size: 12px;">
-                        Si vous n'avez pas demandé cette réinitialisation, ignorez cet email.
-                    </p>
+                    <div style="background: #F8FAFC; padding: 32px; border-radius: 0 0 12px 12px;">
+                        <h2 style="color: #1E293B;">Réinitialisation du mot de passe</h2>
+                        <p style="color: #64748B; line-height: 1.6;">
+                            Cliquez sur le bouton ci-dessous pour réinitialiser votre mot de passe.
+                            Ce lien est valable <strong>30 minutes</strong>.
+                        </p>
+                        <div style="text-align: center; margin: 32px 0;">
+                            <a href="%s"
+                               style="background: #2563EB; color: white; padding: 14px 32px;
+                                      border-radius: 8px; text-decoration: none; font-weight: bold;
+                                      display: inline-block;">
+                                Réinitialiser mon mot de passe
+                            </a>
+                        </div>
+                        <p style="color: #94A3B8; font-size: 12px;">
+                            Si vous n'avez pas demandé cette réinitialisation, ignorez cet email.
+                        </p>
+                    </div>
                 </div>
-            </div>
-        """.formatted(projectName, resetLink);
+            """.formatted(projectName, resetLink);
 
             helper.setText(html, true);
             mailSender.send(message);
