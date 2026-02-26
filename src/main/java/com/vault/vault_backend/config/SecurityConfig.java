@@ -50,7 +50,9 @@ public class SecurityConfig {
                                 "/api/auth/password/reset",
                                 "/api/invitations/**",
                                 "/login/oauth2/**",
+                                "/sdk/*/oauth/**",
                                 "/oauth2/**"
+
                         ).permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated()
