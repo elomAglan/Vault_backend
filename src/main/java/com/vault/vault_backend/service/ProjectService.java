@@ -2,12 +2,8 @@ package com.vault.vault_backend.service;
 
 import com.vault.vault_backend.dto.CreateProjectDTO;
 import com.vault.vault_backend.dto.ProjectResponseDTO;
-import com.vault.vault_backend.model.Project;
-import com.vault.vault_backend.model.ProjectMember;
-import com.vault.vault_backend.model.User;
-import com.vault.vault_backend.repository.ProjectMemberRepository;
-import com.vault.vault_backend.repository.ProjectRepository;
-import com.vault.vault_backend.repository.UserRepository;
+import com.vault.vault_backend.model.*;
+import com.vault.vault_backend.repository.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -25,6 +21,7 @@ public class ProjectService {
     private final UserRepository userRepository;
     private final ProjectMemberRepository projectMemberRepository;
     private final ProjectAccessService projectAccessService;
+    private final TeamInvitationRepository teamInvitationRepository;
 
     // ===================== CRÉER =====================
 
@@ -74,8 +71,8 @@ public class ProjectService {
 
     @Transactional
     public ProjectResponseDTO updateProject(Long id, CreateProjectDTO dto) {
-        if (!projectAccessService.isOwner(id)) {
-            throw new RuntimeException("Seul le propriétaire peut modifier un projet");
+        if (!projectAccessService.isAdminOrOwner(id)) {
+            throw new RuntimeException("Accès refusé — rôle insuffisant");
         }
 
         Project project = projectRepository.findById(id)
@@ -94,16 +91,23 @@ public class ProjectService {
 
     @Transactional
     public void deleteProject(Long projectId) {
-        if (!projectAccessService.isOwner(projectId)) {
-            throw new RuntimeException("Seul le propriétaire peut supprimer un projet");
-        }
-
         Project project = projectRepository.findById(projectId)
                 .orElseThrow(() -> new RuntimeException("Projet introuvable"));
 
+        User currentUser = getCurrentUser();
+        if (!project.getUser().getId().equals(currentUser.getId())) {
+            throw new RuntimeException("Seul le propriétaire peut supprimer un projet");
+        }
+
+        // Supprimer TOUTES les invitations (tous statuts)
+        teamInvitationRepository.deleteAllByProjectId(projectId);
+
+        // Supprimer tous les membres
+        projectMemberRepository.deleteAllByProjectId(projectId);
+
+        // Supprimer le projet
         projectRepository.delete(project);
     }
-
     // ===================== UTILITAIRES =====================
 
     private User getCurrentUser() {
@@ -113,15 +117,19 @@ public class ProjectService {
     }
 
     private ProjectResponseDTO toDTO(Project project, Long currentUserId) {
-        // On vérifie si l'utilisateur actuel est le propriétaire
         boolean isOwner = project.getUser().getId().equals(currentUserId);
+
+        // Admin ou Owner peuvent voir la secretKey
+        boolean isAdminOrOwner = isOwner || projectMemberRepository
+                .findByProjectIdAndUserId(project.getId(), currentUserId)
+                .map(m -> m.getRole() == MemberRole.ADMIN)
+                .orElse(false);
 
         return ProjectResponseDTO.builder()
                 .id(project.getId())
                 .name(project.getName())
                 .publicKey(project.getPublicKey())
-                // CONDITION : Si c'est le propriétaire, on envoie la clé, sinon null
-                .secretKey(isOwner ? project.getSecretKey() : null)
+                .secretKey(isAdminOrOwner ? project.getSecretKey() : null)
                 .authProviders(project.getAuthProviders())
                 .theme(project.getTheme())
                 .primaryColor(project.getPrimaryColor())
