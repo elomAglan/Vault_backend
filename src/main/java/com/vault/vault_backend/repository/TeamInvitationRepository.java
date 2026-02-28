@@ -13,4 +13,5 @@ public interface TeamInvitationRepository extends JpaRepository<TeamInvitation, 
     List<TeamInvitation> findAllByProjectIdAndStatus(Long projectId, InvitationStatus status);
     Optional<TeamInvitation> findByToken(String token);
     boolean existsByEmailAndProjectIdAndStatus(String email, Long projectId, InvitationStatus status);
+    void deleteAllByProjectId(Long projectId);
 }

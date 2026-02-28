@@ -137,6 +137,7 @@ public class TeamService {
         if (!projectAccessService.isOwner(projectId)) {
             throw new RuntimeException("Seul le propriétaire peut modifier les rôles");
         }
+
         ProjectMember member = projectMemberRepository.findById(memberId)
                 .orElseThrow(() -> new RuntimeException("Membre introuvable"));
 
@@ -144,10 +145,23 @@ public class TeamService {
             throw new RuntimeException("Accès refusé");
         }
 
+        // Empêcher de modifier le rôle du propriétaire du projet
+        Project project = projectRepository.findById(projectId)
+                .orElseThrow(() -> new RuntimeException("Projet introuvable"));
+
+        if (member.getUser().getId().equals(project.getUser().getId())) {
+            throw new RuntimeException("Impossible de modifier le rôle du propriétaire");
+        }
+
+        // Empêcher de s'auto-modifier
+        User currentUser = getCurrentUser();
+        if (member.getUser().getId().equals(currentUser.getId())) {
+            throw new RuntimeException("Vous ne pouvez pas modifier votre propre rôle");
+        }
+
         member.setRole(MemberRole.valueOf(role.toUpperCase()));
         return toMemberDTO(projectMemberRepository.save(member));
     }
-
     // ===================== RETIRER MEMBRE =====================
 
     @Transactional

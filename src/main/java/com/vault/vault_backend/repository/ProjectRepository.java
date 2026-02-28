@@ -17,4 +17,5 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
     void deleteAllByUserId(Long userId);
     boolean existsByNameAndUserId(String name, Long userId);
     long countByUserEmail(String email);
+
 }
