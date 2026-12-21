@@ -1,6 +1,7 @@
 # Vault Backend
 
 [![CI](https://github.com/elomAglan/Vault_backend/actions/workflows/ci.yml/badge.svg)](https://github.com/elomAglan/Vault_backend/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/elomAglan/Vault_backend/actions/workflows/codeql.yml/badge.svg)](https://github.com/elomAglan/Vault_backend/actions/workflows/codeql.yml)
 ![Java 17](https://img.shields.io/badge/Java-17-orange)
 ![Spring Boot 3.5](https://img.shields.io/badge/Spring%20Boot-3.5-6DB33F)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -27,12 +28,39 @@ un SDK que les applications clientes utilisent pour inscrire et connecter leurs 
 - API d'administration protégée par la clé secrète (`X-Secret-Key`) : liste, recherche,
   activation/désactivation, suppression des utilisateurs, vérification de token
 
+## Architecture
+
+```mermaid
+flowchart LR
+    Dev[Développeur] -->|Bearer JWT| Dash[Dashboard Next.js]
+    Dash -->|/api/**| API[Vault Backend]
+    App[Application cliente] -->|/sdk/publicKey/**| API
+    Server[Serveur du client] -->|/sdk/admin/** + X-Secret-Key| API
+    API --> DB[(MySQL)]
+    API -->|SMTP| Mail[Emails]
+    API -->|webhooks| Server
+    API <-->|OAuth2| IdP[Google / GitHub]
+```
+
 ## Stack
 
 Java 17 · Spring Boot 3.5 · Spring Security · JJWT · Spring Data JPA · MySQL 8 · springdoc-openapi ·
 JUnit 5 / MockMvc / H2 · JaCoCo
 
 ## Démarrage rapide
+
+### Avec Docker (le plus simple)
+
+```bash
+git clone https://github.com/elomAglan/Vault_backend.git
+cd Vault_backend
+cp .env.example .env      # renseignez au moins JWT_SECRET
+docker compose up --build
+```
+
+MySQL et l'API démarrent ensemble. Vérifiez : `curl http://localhost:8080/actuator/health`.
+
+### Sans Docker
 
 Prérequis : JDK 17+, MySQL 8 (ou compatible).
 
@@ -64,7 +92,8 @@ Voir [.env.example](.env.example) pour la liste complète.
 | `SDK_GOOGLE_*`, `SDK_GITHUB_*` | OAuth du SDK |
 | `WEBHOOKS_ALLOW_PRIVATE_HOSTS` | `true` uniquement en développement, pour appeler un webhook sur `localhost` |
 
-L'application refuse de démarrer si `JWT_SECRET` est absent ou trop court.
+Seul `JWT_SECRET` est obligatoire : l'application refuse de démarrer s'il est absent ou trop court.
+Sans identifiants OAuth, la connexion Google/GitHub est simplement inactive ; sans SMTP, les emails ne partent pas.
 
 ## API
 
@@ -77,6 +106,7 @@ L'application refuse de démarrer si `JWT_SECRET` est absent ou trop court.
 | `/api/dashboard/**` | Bearer | Statistiques |
 | `/sdk/{publicKey}/auth/**` | clé publique | Inscription / connexion des utilisateurs finaux |
 | `/sdk/admin/**` | `X-Secret-Key` | Administration des utilisateurs d'un projet |
+| `/actuator/health` | publique | Sonde de santé |
 
 Toutes les erreurs suivent le même format :
 

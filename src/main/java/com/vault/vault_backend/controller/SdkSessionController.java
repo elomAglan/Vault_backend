@@ -1,7 +1,6 @@
 package com.vault.vault_backend.controller;
 
 import com.vault.vault_backend.service.SdkSessionService;
-import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;

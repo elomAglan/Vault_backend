@@ -25,6 +25,7 @@ public class PasswordResetToken {
     /** Projet SDK concerné ; null pour un compte du dashboard SecureVault. */
     private Long projectId;
 
+    @Builder.Default
     private boolean used = false;
 
     @Column(nullable = false)

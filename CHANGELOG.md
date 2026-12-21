@@ -19,6 +19,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versionnage [
 - Tokens révoqués lors d'un changement d'email ; secret JWT de 32 octets minimum exigé.
 
 ### Ajouté
+- Dockerfile (utilisateur non root, healthcheck) et `docker-compose.yml` avec MySQL.
+- Endpoint `/actuator/health` ; documentation OpenAPI enrichie (le bouton « Authorize » de Swagger fonctionne).
+- Analyse CodeQL et build de l'image Docker en CI.
+- Démarrage possible avec seulement `JWT_SECRET` (OAuth et SMTP facultatifs).
 - Format d'erreur JSON unique (`status`, `message`, `errors`) via `GlobalExceptionHandler`.
 - Réponse 401 (au lieu d'une redirection) pour les requêtes `/api/**` non authentifiées.
 - Tests : `JwtUtil`, validation des webhooks et tests d'intégration de sécurité (H2 + MockMvc).

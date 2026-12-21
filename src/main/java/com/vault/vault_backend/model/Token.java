@@ -24,9 +24,11 @@ public class Token {
     private TokenType tokenType;
 
     @Column(nullable = false)
+    @Builder.Default
     private boolean expired = false;
 
     @Column(nullable = false)
+    @Builder.Default
     private boolean revoked = false;
 
     @Column(nullable = false)

@@ -26,6 +26,7 @@ public class SdkSession {
     private String userAgent;
 
     @Column(nullable = false)
+    @Builder.Default
     private boolean active = true;
 
     @Column(nullable = false)

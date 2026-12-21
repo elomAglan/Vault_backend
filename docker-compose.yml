@@ -1,0 +1,41 @@
+# Lance l'API et une base MySQL en local :
+#   cp .env.example .env   (renseignez au moins JWT_SECRET)
+#   docker compose up --build
+services:
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: vault
+      MYSQL_USER: vault
+      MYSQL_PASSWORD: ${DB_PASSWORD:-vault}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root}
+    ports:
+      - "3306:3306"
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DB_URL: jdbc:mysql://db:3306/vault?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      DB_USERNAME: vault
+      DB_PASSWORD: ${DB_PASSWORD:-vault}
+      JWT_SECRET: ${JWT_SECRET:?Définissez JWT_SECRET (32 caractères minimum) dans .env}
+    ports:
+      - "8080:8080"
+
+volumes:
+  db-data:
