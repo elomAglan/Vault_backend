@@ -1,5 +1,6 @@
 package com.vault.vault_backend.service;
 
+import com.vault.vault_backend.exception.ApiException;
 import com.vault.vault_backend.model.Role;
 import com.vault.vault_backend.model.Token;
 import com.vault.vault_backend.model.Token.TokenType;
@@ -7,6 +8,7 @@ import com.vault.vault_backend.model.User;
 import com.vault.vault_backend.repository.TokenRepository;
 import com.vault.vault_backend.repository.UserRepository;
 import com.vault.vault_backend.util.JwtUtil;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.oauth2.core.user.OAuth2User;
@@ -25,6 +27,7 @@ public class OAuthService {
     private final UserRepository userRepository;
     private final TokenRepository tokenRepository;
     private final JwtUtil jwtUtil;
+    private final PasswordEncoder passwordEncoder;
 
     @Transactional
     public Map<String, String> processOAuthUser(OAuth2User oAuth2User, String provider) {
@@ -33,7 +36,7 @@ public class OAuthService {
         String lastName = extractLastName(oAuth2User, provider);
 
         if (email == null) {
-            throw new RuntimeException("Email introuvable depuis " + provider);
+            throw ApiException.badRequest("Email introuvable depuis " + provider);
         }
 
         User user = userRepository.findByEmail(email).orElseGet(() -> {
@@ -41,12 +44,17 @@ public class OAuthService {
                     .email(email)
                     .firstName(firstName)
                     .lastName(lastName)
-                    .password(UUID.randomUUID().toString())
+                    // Mot de passe aléatoire haché : connexion via OAuth (ou après un reset)
+                    .password(passwordEncoder.encode(UUID.randomUUID().toString()))
                     .role(Role.USER)
                     .enabled(true)
                     .build();
             return userRepository.save(newUser);
         });
+
+        if (!user.isEnabled()) {
+            throw ApiException.forbidden("Compte désactivé");
+        }
 
         // Révoque anciens tokens
         tokenRepository.revokeAllUserTokens(user.getId());

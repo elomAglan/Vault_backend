@@ -1,5 +1,6 @@
 package com.vault.vault_backend.service;
 
+import com.vault.vault_backend.exception.ApiException;
 import com.vault.vault_backend.dto.SdkAdminUserDTO;
 import com.vault.vault_backend.model.Project;
 import com.vault.vault_backend.model.ProjectUser;
@@ -7,6 +8,9 @@ import com.vault.vault_backend.model.WebhookEvent;
 import com.vault.vault_backend.repository.ProjectRepository;
 import com.vault.vault_backend.repository.ProjectUserRepository;
 import com.vault.vault_backend.util.JwtUtil;
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.ExpiredJwtException;
+import io.jsonwebtoken.JwtException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,7 +46,7 @@ public class SdkAdminService {
         Project project = getProjectBySecretKey(secretKey);
         ProjectUser user = projectUserRepository
                 .findByEmailAndProjectId(email, project.getId())
-                .orElseThrow(() -> new RuntimeException("Utilisateur introuvable"));
+                .orElseThrow(() -> ApiException.notFound("Utilisateur introuvable"));
         projectUserRepository.delete(user);
 
         webhookService.send(project.getId(), WebhookEvent.USER_DELETED, Map.of(
@@ -57,7 +61,7 @@ public class SdkAdminService {
         Project project = getProjectBySecretKey(secretKey);
         ProjectUser user = projectUserRepository
                 .findByEmailAndProjectId(email, project.getId())
-                .orElseThrow(() -> new RuntimeException("Utilisateur introuvable"));
+                .orElseThrow(() -> ApiException.notFound("Utilisateur introuvable"));
         user.setEnabled(false);
         projectUserRepository.save(user);
 
@@ -73,7 +77,7 @@ public class SdkAdminService {
         Project project = getProjectBySecretKey(secretKey);
         ProjectUser user = projectUserRepository
                 .findByEmailAndProjectId(email, project.getId())
-                .orElseThrow(() -> new RuntimeException("Utilisateur introuvable"));
+                .orElseThrow(() -> ApiException.notFound("Utilisateur introuvable"));
         user.setEnabled(true);
         projectUserRepository.save(user);
 
@@ -84,26 +88,49 @@ public class SdkAdminService {
 
     // ===================== VÉRIFIER TOKEN =====================
 
+    /**
+     * Vérifie un jeton présenté par un utilisateur final à l'application cliente.
+     * Valide uniquement s'il s'agit d'un jeton d'accès SDK émis pour CE projet,
+     * non expiré, et dont l'utilisateur existe toujours et n'est pas désactivé.
+     */
     public Map<String, Object> verifyToken(String secretKey, String token) {
-        getProjectBySecretKey(secretKey);
+        Project project = getProjectBySecretKey(secretKey);
+        if (token == null || token.isBlank()) {
+            throw ApiException.badRequest("Le champ token est obligatoire");
+        }
+
+        Claims claims;
         try {
-            String email = jwtUtil.extractEmail(token);
-            boolean expired = jwtUtil.isTokenExpired(token);
-            return Map.of(
-                    "valid", !expired,
-                    "email", email,
-                    "expired", expired
-            );
-        } catch (Exception e) {
+            claims = jwtUtil.extractAllClaims(token);
+        } catch (ExpiredJwtException e) {
+            return Map.of("valid", false, "expired", true, "error", "Token expiré");
+        } catch (JwtException | IllegalArgumentException e) {
             return Map.of("valid", false, "error", "Token invalide");
         }
+
+        Long tokenProjectId = claims.get(JwtUtil.CLAIM_PROJECT_ID, Long.class);
+        boolean sameProject = JwtUtil.TYPE_SDK_ACCESS.equals(claims.get(JwtUtil.CLAIM_TYPE, String.class))
+                && project.getId().equals(tokenProjectId);
+        if (!sameProject) {
+            return Map.of("valid", false, "error", "Token invalide pour ce projet");
+        }
+
+        String email = claims.getSubject();
+        boolean active = projectUserRepository.findByEmailAndProjectId(email, project.getId())
+                .map(ProjectUser::isEnabled)
+                .orElse(false);
+        if (!active) {
+            return Map.of("valid", false, "error", "Utilisateur désactivé ou supprimé");
+        }
+
+        return Map.of("valid", true, "email", email, "expired", false);
     }
 
     // ===================== UTILITAIRES =====================
 
     private Project getProjectBySecretKey(String secretKey) {
         return projectRepository.findBySecretKey(secretKey)
-                .orElseThrow(() -> new RuntimeException("Clé secrète invalide"));
+                .orElseThrow(() -> ApiException.unauthorized("Clé secrète invalide"));
     }
 
     private SdkAdminUserDTO toDTO(ProjectUser user) {

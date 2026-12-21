@@ -1,5 +1,6 @@
 package com.vault.vault_backend.service;
 
+import com.vault.vault_backend.exception.ApiException;
 import com.vault.vault_backend.dto.SdkSessionResponseDTO;
 import com.vault.vault_backend.model.Project;
 import com.vault.vault_backend.model.SdkSession;
@@ -46,10 +47,10 @@ public class SdkSessionService {
     public void revokeSession(String secretKey, Long sessionId) {
         Project project = getProjectBySecretKey(secretKey);
         SdkSession session = sdkSessionRepository.findById(sessionId)
-                .orElseThrow(() -> new RuntimeException("Session introuvable"));
+                .orElseThrow(() -> ApiException.notFound("Session introuvable"));
 
         if (!session.getProjectId().equals(project.getId())) {
-            throw new RuntimeException("Accès refusé");
+            throw ApiException.forbidden("Accès refusé");
         }
 
         session.setActive(false);
@@ -73,7 +74,7 @@ public class SdkSessionService {
 
     private Project getProjectBySecretKey(String secretKey) {
         return projectRepository.findBySecretKey(secretKey)
-                .orElseThrow(() -> new RuntimeException("Clé secrète invalide"));
+                .orElseThrow(() -> ApiException.unauthorized("Clé secrète invalide"));
     }
 
     private SdkSessionResponseDTO toDTO(SdkSession session) {

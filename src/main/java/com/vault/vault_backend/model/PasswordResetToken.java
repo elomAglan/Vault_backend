@@ -22,6 +22,9 @@ public class PasswordResetToken {
     @Column(nullable = false)
     private String email;
 
+    /** Projet SDK concerné ; null pour un compte du dashboard SecureVault. */
+    private Long projectId;
+
     private boolean used = false;
 
     @Column(nullable = false)

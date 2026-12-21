@@ -1,17 +1,18 @@
 package com.vault.vault_backend.service;
 
+import com.vault.vault_backend.exception.ApiException;
 import com.vault.vault_backend.dto.WebhookConfigDTO;
 import com.vault.vault_backend.dto.WebhookConfigResponseDTO;
 import com.vault.vault_backend.model.*;
 import com.vault.vault_backend.repository.ProjectRepository;
 import com.vault.vault_backend.repository.WebhookConfigRepository;
+import com.vault.vault_backend.util.WebhookUrlValidator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.scheduling.annotation.Async;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestTemplate;
@@ -28,12 +29,14 @@ public class WebhookService {
     private final WebhookConfigRepository webhookConfigRepository;
     private final ProjectRepository projectRepository;
     private final RestTemplate restTemplate;
+    private final WebhookUrlValidator urlValidator;
 
     // ===================== CRUD =====================
 
     @Transactional
     public WebhookConfigResponseDTO create(Long projectId, WebhookConfigDTO dto) {
         Project project = getProject(projectId);
+        urlValidator.validate(dto.getUrl());
 
         WebhookConfig webhook = WebhookConfig.builder()
                 .url(dto.getUrl())
@@ -58,7 +61,8 @@ public class WebhookService {
         getProject(projectId);
         WebhookConfig webhook = webhookConfigRepository
                 .findByIdAndProjectId(webhookId, projectId)
-                .orElseThrow(() -> new RuntimeException("Webhook introuvable"));
+                .orElseThrow(() -> ApiException.notFound("Webhook introuvable"));
+        urlValidator.validate(dto.getUrl());
 
         webhook.setUrl(dto.getUrl());
         webhook.setEvents(dto.getEvents());
@@ -72,7 +76,7 @@ public class WebhookService {
         getProject(projectId);
         WebhookConfig webhook = webhookConfigRepository
                 .findByIdAndProjectId(webhookId, projectId)
-                .orElseThrow(() -> new RuntimeException("Webhook introuvable"));
+                .orElseThrow(() -> ApiException.notFound("Webhook introuvable"));
         webhookConfigRepository.delete(webhook);
     }
 
@@ -88,6 +92,8 @@ public class WebhookService {
 
         for (WebhookConfig webhook : webhooks) {
             try {
+                // Revérifié à l'envoi : le DNS du domaine a pu changer depuis l'enregistrement
+                urlValidator.validate(webhook.getUrl());
                 HttpHeaders headers = new HttpHeaders();
                 headers.setContentType(MediaType.APPLICATION_JSON);
                 headers.set("X-Vault-Secret", webhook.getSecret());
@@ -111,14 +117,10 @@ public class WebhookService {
 
     // ===================== UTILITAIRES =====================
 
+    /** Les droits (lecture : membre ; écriture : admin ou propriétaire) sont vérifiés par WebhookController. */
     private Project getProject(Long projectId) {
-        String email = SecurityContextHolder.getContext().getAuthentication().getName();
-        Project project = projectRepository.findById(projectId)
-                .orElseThrow(() -> new RuntimeException("Projet introuvable"));
-        if (!project.getUser().getEmail().equals(email)) {
-            throw new RuntimeException("Accès refusé");
-        }
-        return project;
+        return projectRepository.findById(projectId)
+                .orElseThrow(() -> ApiException.notFound("Projet introuvable"));
     }
 
     private WebhookConfigResponseDTO mapToDTO(WebhookConfig webhook) {

@@ -1,5 +1,6 @@
 package com.vault.vault_backend.service;
 
+import com.vault.vault_backend.exception.ApiException;
 import com.vault.vault_backend.dto.CreateProjectDTO;
 import com.vault.vault_backend.dto.ProjectResponseDTO;
 import com.vault.vault_backend.model.*;
@@ -30,7 +31,7 @@ public class ProjectService {
         User user = getCurrentUser();
 
         if (projectRepository.existsByNameAndUserId(dto.getName(), user.getId())) {
-            throw new RuntimeException("Un projet avec ce nom existe déjà");
+            throw ApiException.conflict("Un projet avec ce nom existe déjà");
         }
 
         Project project = Project.builder()
@@ -72,11 +73,11 @@ public class ProjectService {
     @Transactional
     public ProjectResponseDTO updateProject(Long id, CreateProjectDTO dto) {
         if (!projectAccessService.isAdminOrOwner(id)) {
-            throw new RuntimeException("Accès refusé — rôle insuffisant");
+            throw ApiException.forbidden("Accès refusé — rôle insuffisant");
         }
 
         Project project = projectRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Projet introuvable"));
+                .orElseThrow(() -> ApiException.notFound("Projet introuvable"));
 
         project.setName(dto.getName());
         project.setAuthProviders(dto.getAuthProviders());
@@ -92,11 +93,11 @@ public class ProjectService {
     @Transactional
     public void deleteProject(Long projectId) {
         Project project = projectRepository.findById(projectId)
-                .orElseThrow(() -> new RuntimeException("Projet introuvable"));
+                .orElseThrow(() -> ApiException.notFound("Projet introuvable"));
 
         User currentUser = getCurrentUser();
         if (!project.getUser().getId().equals(currentUser.getId())) {
-            throw new RuntimeException("Seul le propriétaire peut supprimer un projet");
+            throw ApiException.forbidden("Seul le propriétaire peut supprimer un projet");
         }
 
         // Supprimer TOUTES les invitations (tous statuts)
@@ -113,7 +114,7 @@ public class ProjectService {
     private User getCurrentUser() {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
         return userRepository.findByEmail(email)
-                .orElseThrow(() -> new RuntimeException("Utilisateur introuvable"));
+                .orElseThrow(() -> ApiException.notFound("Utilisateur introuvable"));
     }
 
     private ProjectResponseDTO toDTO(Project project, Long currentUserId) {

@@ -9,5 +9,9 @@ import java.util.Optional;
 @Repository
 public interface PasswordResetTokenRepository extends JpaRepository<PasswordResetToken, Long> {
     Optional<PasswordResetToken> findByToken(String token);
-    void deleteAllByEmail(String email);
+    /** Anciens liens d'un compte du dashboard. */
+    void deleteAllByEmailAndProjectIdIsNull(String email);
+
+    /** Anciens liens d'un utilisateur d'un projet SDK. */
+    void deleteAllByEmailAndProjectId(String email, Long projectId);
 }

@@ -1,5 +1,6 @@
 package com.vault.vault_backend.config;
 
+import com.vault.vault_backend.model.Token;
 import com.vault.vault_backend.repository.TokenRepository;
 import com.vault.vault_backend.util.JwtUtil;
 import jakarta.servlet.FilterChain;
@@ -51,9 +52,10 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
         if (email != null && SecurityContextHolder.getContext().getAuthentication() == null) {
 
-            // Vérifier que le token existe en base et n'est pas révoqué
+            // Le jeton doit exister en base, ne pas être révoqué, et être un jeton d'ACCÈS :
+            // un refresh token (valable 7 jours) ne doit jamais authentifier une requête.
             boolean isTokenValid = tokenRepository.findByToken(jwt)
-                    .map(t -> !t.isExpired() && !t.isRevoked())
+                    .map(t -> t.getTokenType() == Token.TokenType.ACCESS && !t.isExpired() && !t.isRevoked())
                     .orElse(false);
 
             if (isTokenValid && !jwtUtil.isTokenExpired(jwt)) {

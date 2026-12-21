@@ -36,7 +36,7 @@ public class AuthService {
     @Transactional
     public LoginResponseDTO register(UserRegisterDTO dto, String ipAddress) {
         if (userRepository.existsByEmail(dto.getEmail())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Email déjà utilisé");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Email déjà utilisé");
         }
 
         User user = User.builder()
