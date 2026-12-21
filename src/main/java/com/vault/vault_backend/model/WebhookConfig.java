@@ -24,6 +24,7 @@ public class WebhookConfig {
     @Column(nullable = false)
     private String secret;
 
+    @Builder.Default
     private boolean enabled = true;
 
     @ElementCollection(fetch = FetchType.EAGER)
