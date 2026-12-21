@@ -1,5 +1,6 @@
 package com.vault.vault_backend.service;
 
+import com.vault.vault_backend.exception.ApiException;
 import com.vault.vault_backend.model.PasswordResetToken;
 import com.vault.vault_backend.repository.PasswordResetTokenRepository;
 import com.vault.vault_backend.repository.TokenRepository;
@@ -29,7 +30,7 @@ public class PasswordResetService {
         // On ne révèle pas si l'email existe ou non pour la sécurité
         userRepository.findByEmail(email).ifPresent(user -> {
             // Supprimer les anciens tokens
-            passwordResetTokenRepository.deleteAllByEmail(email);
+            passwordResetTokenRepository.deleteAllByEmailAndProjectIdIsNull(email);
 
             // Créer un nouveau token
             PasswordResetToken resetToken = PasswordResetToken.builder()
@@ -47,15 +48,17 @@ public class PasswordResetService {
 
     @Transactional
     public void resetPassword(String token, String newPassword) {
+        // Un lien émis pour un projet SDK ne permet pas de modifier un compte du dashboard
         PasswordResetToken resetToken = passwordResetTokenRepository.findByToken(token)
-                .orElseThrow(() -> new RuntimeException("Token invalide"));
+                .filter(t -> t.getProjectId() == null)
+                .orElseThrow(() -> ApiException.badRequest("Token invalide"));
 
         if (resetToken.isUsed()) {
-            throw new RuntimeException("Ce lien a déjà été utilisé");
+            throw ApiException.badRequest("Ce lien a déjà été utilisé");
         }
 
         if (resetToken.getExpiresAt().isBefore(LocalDateTime.now())) {
-            throw new RuntimeException("Ce lien a expiré");
+            throw ApiException.badRequest("Ce lien a expiré");
         }
 
         userRepository.findByEmail(resetToken.getEmail()).ifPresent(user -> {

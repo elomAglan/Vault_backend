@@ -10,13 +10,18 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
 
+/**
+ * Authentification des comptes du dashboard SecureVault.
+ * Les erreurs (400, 401, 403…) sont mises en forme par {@code GlobalExceptionHandler}.
+ */
 @RestController
 @RequestMapping("/api/auth")
 @RequiredArgsConstructor
@@ -27,70 +32,26 @@ public class AuthController {
 
     @PostMapping("/register")
     @Operation(summary = "Créer un compte")
-    public ResponseEntity<?> register(
-            @Valid @RequestBody UserRegisterDTO dto,
-            HttpServletRequest request
-    ) {
-        try {
-            LoginResponseDTO response = authService.register(dto, request.getRemoteAddr());
-            return ResponseEntity.ok(response);
-        } catch (ResponseStatusException ex) {
-            return ResponseEntity.status(ex.getStatusCode())
-                    .body(Map.of("message", ex.getReason()));
-        } catch (Exception ex) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("message", "Erreur serveur lors de l'inscription"));
-        }
+    public ResponseEntity<LoginResponseDTO> register(@Valid @RequestBody UserRegisterDTO dto, HttpServletRequest request) {
+        return ResponseEntity.ok(authService.register(dto, request.getRemoteAddr()));
     }
 
     @PostMapping("/login")
     @Operation(summary = "Se connecter")
-    public ResponseEntity<?> login(
-            @Valid @RequestBody LoginRequestDTO dto,
-            HttpServletRequest request
-    ) {
-        try {
-            LoginResponseDTO response = authService.login(dto, request.getRemoteAddr());
-            return ResponseEntity.ok(response);
-        } catch (ResponseStatusException ex) {
-            return ResponseEntity.status(ex.getStatusCode())
-                    .body(Map.of("message", ex.getReason()));
-        } catch (Exception ex) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("message", "Erreur serveur lors de la connexion"));
-        }
+    public ResponseEntity<LoginResponseDTO> login(@Valid @RequestBody LoginRequestDTO dto, HttpServletRequest request) {
+        return ResponseEntity.ok(authService.login(dto, request.getRemoteAddr()));
     }
 
     @PostMapping("/refresh")
     @Operation(summary = "Rafraîchir le token")
-    public ResponseEntity<?> refresh(@Valid @RequestBody RefreshTokenRequestDTO dto) {
-        try {
-            LoginResponseDTO response = authService.refresh(dto);
-            return ResponseEntity.ok(response);
-        } catch (ResponseStatusException ex) {
-            return ResponseEntity.status(ex.getStatusCode())
-                    .body(Map.of("message", ex.getReason()));
-        } catch (Exception ex) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("message", "Erreur serveur lors du rafraîchissement du token"));
-        }
+    public ResponseEntity<LoginResponseDTO> refresh(@Valid @RequestBody RefreshTokenRequestDTO dto) {
+        return ResponseEntity.ok(authService.refresh(dto));
     }
 
     @PostMapping("/logout")
     @Operation(summary = "Se déconnecter")
-    public ResponseEntity<?> logout(HttpServletRequest request) {
-        try {
-            authService.logout(
-                    request.getHeader("Authorization"),
-                    request.getRemoteAddr()
-            );
-            return ResponseEntity.ok(Map.of("message", "Déconnexion réussie"));
-        } catch (ResponseStatusException ex) {
-            return ResponseEntity.status(ex.getStatusCode())
-                    .body(Map.of("message", ex.getReason()));
-        } catch (Exception ex) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("message", "Erreur serveur lors de la déconnexion"));
-        }
+    public ResponseEntity<Map<String, String>> logout(HttpServletRequest request) {
+        authService.logout(request.getHeader("Authorization"), request.getRemoteAddr());
+        return ResponseEntity.ok(Map.of("message", "Déconnexion réussie"));
     }
 }

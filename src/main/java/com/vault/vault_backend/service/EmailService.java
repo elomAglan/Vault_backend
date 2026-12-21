@@ -1,5 +1,6 @@
 package com.vault.vault_backend.service;
 
+import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.MimeMessage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -8,6 +9,7 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
+import org.springframework.web.util.HtmlUtils;
 
 @Service
 @RequiredArgsConstructor
@@ -111,7 +113,7 @@ public class EmailService {
                         </p>
                     </div>
                 </div>
-            """.formatted(projectName, acceptLink);
+            """.formatted(HtmlUtils.htmlEscape(projectName), HtmlUtils.htmlEscape(acceptLink));
 
             helper.setText(html, true);
             mailSender.send(message);
@@ -130,7 +132,8 @@ public class EmailService {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
 
-            helper.setFrom(String.format("%s <%s>", projectName, fromEmail));
+            // Nom du projet en « nom d'affichage » encodé : il ne peut pas injecter une autre adresse
+            helper.setFrom(new InternetAddress(fromEmail, projectName, "UTF-8"));
             helper.setTo(toEmail);
             helper.setSubject("Réinitialisation de votre mot de passe — " + projectName);
 
@@ -160,7 +163,7 @@ public class EmailService {
                         </p>
                     </div>
                 </div>
-            """.formatted(projectName, resetLink);
+            """.formatted(HtmlUtils.htmlEscape(projectName), HtmlUtils.htmlEscape(resetLink));
 
             helper.setText(html, true);
             mailSender.send(message);

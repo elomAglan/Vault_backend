@@ -1,5 +1,6 @@
 package com.vault.vault_backend.service;
 
+import com.vault.vault_backend.exception.ApiException;
 import com.vault.vault_backend.model.PasswordResetToken;
 import com.vault.vault_backend.model.Project;
 import com.vault.vault_backend.model.ProjectUser;
@@ -28,17 +29,18 @@ public class SdkPasswordResetService {
     @Transactional
     public void forgotPassword(String publicKey, String email) {
         Project project = projectRepository.findByPublicKey(publicKey)
-                .orElseThrow(() -> new RuntimeException("Clé publique invalide"));
+                .orElseThrow(() -> ApiException.notFound("Clé publique invalide"));
 
         // On ne révèle pas si l'email existe
         projectUserRepository.findByEmailAndProjectId(email, project.getId())
                 .ifPresent(user -> {
                     // Supprimer anciens tokens
-                    passwordResetTokenRepository.deleteAllByEmail(email);
+                    passwordResetTokenRepository.deleteAllByEmailAndProjectId(email, project.getId());
 
                     // Créer nouveau token
                     PasswordResetToken token = PasswordResetToken.builder()
                             .email(email)
+                            .projectId(project.getId())
                             .build();
                     PasswordResetToken saved = passwordResetTokenRepository.save(token);
 
@@ -60,24 +62,23 @@ public class SdkPasswordResetService {
 
     @Transactional
     public void resetPassword(String publicKey, String token, String newPassword) {
-        projectRepository.findByPublicKey(publicKey)
-                .orElseThrow(() -> new RuntimeException("Clé publique invalide"));
+        Project project = projectRepository.findByPublicKey(publicKey)
+                .orElseThrow(() -> ApiException.notFound("Clé publique invalide"));
 
+        // Le lien doit avoir été émis pour CE projet
         PasswordResetToken resetToken = passwordResetTokenRepository.findByToken(token)
-                .orElseThrow(() -> new RuntimeException("Token invalide"));
+                .filter(t -> project.getId().equals(t.getProjectId()))
+                .orElseThrow(() -> ApiException.badRequest("Token invalide"));
 
         if (resetToken.isUsed()) {
-            throw new RuntimeException("Ce lien a déjà été utilisé");
+            throw ApiException.badRequest("Ce lien a déjà été utilisé");
         }
 
         if (resetToken.getExpiresAt().isBefore(LocalDateTime.now())) {
-            throw new RuntimeException("Ce lien a expiré");
+            throw ApiException.badRequest("Ce lien a expiré");
         }
 
-        projectUserRepository.findByEmailAndProjectId(
-                resetToken.getEmail(),
-                projectRepository.findByPublicKey(publicKey).get().getId()
-        ).ifPresent(user -> {
+        projectUserRepository.findByEmailAndProjectId(resetToken.getEmail(), project.getId()).ifPresent(user -> {
             user.setPassword(passwordEncoder.encode(newPassword));
             projectUserRepository.save(user);
         });

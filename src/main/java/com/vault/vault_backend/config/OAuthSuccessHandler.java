@@ -12,6 +12,8 @@ import org.springframework.security.web.authentication.SimpleUrlAuthenticationSu
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 @Component
@@ -38,15 +40,16 @@ public class OAuthSuccessHandler extends SimpleUrlAuthenticationSuccessHandler {
         try {
             Map<String, String> tokens = oAuthService.processOAuthUser(oAuth2User, provider);
 
-            // Redirige vers le frontend avec les tokens
+            // Redirige vers le frontend avec les tokens (valeurs encodées : un prénom
+            // contenant un espace ou un "&" ne doit pas casser l'URL)
             String redirectUrl = String.format(
                     "%s/auth/oauth/callback?accessToken=%s&refreshToken=%s&email=%s&firstName=%s&lastName=%s",
                     frontendUrl,
-                    tokens.get("accessToken"),
-                    tokens.get("refreshToken"),
-                    tokens.get("email"),
-                    tokens.get("firstName"),
-                    tokens.get("lastName")
+                    encode(tokens.get("accessToken")),
+                    encode(tokens.get("refreshToken")),
+                    encode(tokens.get("email")),
+                    encode(tokens.get("firstName")),
+                    encode(tokens.get("lastName"))
             );
 
             response.sendRedirect(redirectUrl);
@@ -54,5 +57,9 @@ public class OAuthSuccessHandler extends SimpleUrlAuthenticationSuccessHandler {
             log.error("Erreur OAuth : {}", e.getMessage());
             response.sendRedirect(frontendUrl + "/auth/login?error=oauth_failed");
         }
+    }
+
+    private static String encode(String value) {
+        return URLEncoder.encode(value == null ? "" : value, StandardCharsets.UTF_8);
     }
 }

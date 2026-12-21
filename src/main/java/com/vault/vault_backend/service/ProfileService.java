@@ -1,5 +1,6 @@
 package com.vault.vault_backend.service;
 
+import com.vault.vault_backend.exception.ApiException;
 import com.vault.vault_backend.dto.ChangePasswordDTO;
 import com.vault.vault_backend.dto.ProfileResponseDTO;
 import com.vault.vault_backend.dto.UpdateProfileDTO;
@@ -38,15 +39,23 @@ public class ProfileService {
 
         if (!user.getEmail().equals(dto.getEmail())) {
             if (userRepository.existsByEmail(dto.getEmail())) {
-                throw new RuntimeException("Cet email est déjà utilisé");
+                throw ApiException.conflict("Cet email est déjà utilisé");
             }
         }
+
+        boolean emailChanged = !user.getEmail().equals(dto.getEmail());
 
         user.setFirstName(dto.getFirstName());
         user.setLastName(dto.getLastName());
         user.setEmail(dto.getEmail());
+        User saved = userRepository.save(user);
 
-        return toDTO(userRepository.save(user));
+        // Les jetons portent l'ancien email : on les révoque, l'utilisateur se reconnecte
+        if (emailChanged) {
+            tokenRepository.revokeAllUserTokens(user.getId());
+        }
+
+        return toDTO(saved);
     }
 
     // ===================== CHANGE PASSWORD =====================
@@ -98,7 +107,7 @@ public class ProfileService {
     private User getCurrentUser() {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
         return userRepository.findByEmail(email)
-                .orElseThrow(() -> new RuntimeException("Utilisateur introuvable"));
+                .orElseThrow(() -> ApiException.notFound("Utilisateur introuvable"));
     }
 
     private ProfileResponseDTO toDTO(User user) {

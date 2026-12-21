@@ -1,5 +1,6 @@
 package com.vault.vault_backend.service;
 
+import com.vault.vault_backend.exception.ApiException;
 import com.vault.vault_backend.model.AuthProvider;
 import com.vault.vault_backend.model.Project;
 import com.vault.vault_backend.model.ProjectUser;
@@ -10,7 +11,9 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import com.vault.vault_backend.util.JwtUtil;
 import org.springframework.http.*;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
@@ -33,6 +36,8 @@ public class SdkOAuthService {
     private final SdkSessionService sdkSessionService;
     private final WebhookService webhookService;
     private final RestTemplate restTemplate;
+    private final JwtUtil jwtUtil;
+    private final PasswordEncoder passwordEncoder;
 
     @Value("${sdk.oauth.google.client-id}") private String googleClientId;
     @Value("${sdk.oauth.google.client-secret}") private String googleClientSecret;
@@ -60,28 +65,20 @@ public class SdkOAuthService {
 
         try {
             Map<String, Object> tokenResponse = exchangeGoogleCode(code, backendUrl + "/sdk/oauth/google/callback");
-            String accessToken = (String) tokenResponse.get("access_token");
+            String providerToken = (String) tokenResponse.get("access_token");
 
-            Map<String, Object> userInfo = getGoogleUserInfo(accessToken);
+            Map<String, Object> userInfo = getGoogleUserInfo(providerToken);
             String email = (String) userInfo.get("email");
             String firstName = (String) userInfo.get("given_name");
             String lastName = (String) userInfo.getOrDefault("family_name", "");
 
-            String sessionToken = processOAuthUser(project, email, firstName, lastName);
-
-            // webhook USER_CREATED si nouvel utilisateur
-            webhookService.send(project.getId(), WebhookEvent.USER_CREATED, Map.of(
-                    "email", email,
-                    "firstName", firstName,
-                    "lastName", lastName
-            ));
-
-            String redirectUrl = buildRedirectUrl(project, sessionToken, email, firstName, lastName);
+            String accessToken = processOAuthUser(project, email, firstName, lastName);
+            String redirectUrl = buildRedirectUrl(project, accessToken, email, firstName, lastName);
             response.sendRedirect(redirectUrl);
 
         } catch (Exception e) {
             log.error("Erreur Google OAuth : {}", e.getMessage());
-            response.sendRedirect(getRedirectUrl(project) + "/auth/callback?error=oauth_failed");
+            response.sendRedirect(getRedirectUrl(project) + "/auth/oauth/callback?error=oauth_failed");
         }
     }
 
@@ -103,24 +100,16 @@ public class SdkOAuthService {
         checkAuthProvider(project, AuthProvider.GITHUB);
 
         try {
-            String accessToken = exchangeGithubCode(code, backendUrl + "/sdk/oauth/github/callback");
+            String providerToken = exchangeGithubCode(code, backendUrl + "/sdk/oauth/github/callback");
 
-            Map<String, Object> userInfo = getGithubUserInfo(accessToken);
-            String email = getGithubEmail(accessToken, userInfo);
+            Map<String, Object> userInfo = getGithubUserInfo(providerToken);
+            String email = getGithubEmail(providerToken, userInfo);
             String name = (String) userInfo.getOrDefault("name", userInfo.get("login"));
             String firstName = name.contains(" ") ? name.split(" ")[0] : name;
             String lastName = name.contains(" ") ? name.split(" ", 2)[1] : "";
 
-            String sessionToken = processOAuthUser(project, email, firstName, lastName);
-
-            // webhook USER_CREATED si nouvel utilisateur
-            webhookService.send(project.getId(), WebhookEvent.USER_CREATED, Map.of(
-                    "email", email,
-                    "firstName", firstName,
-                    "lastName", lastName
-            ));
-
-            String redirectUrl = buildRedirectUrl(project, sessionToken, email, firstName, lastName);
+            String accessToken = processOAuthUser(project, email, firstName, lastName);
+            String redirectUrl = buildRedirectUrl(project, accessToken, email, firstName, lastName);
             response.sendRedirect(redirectUrl);
 
         } catch (Exception e) {
@@ -133,28 +122,41 @@ public class SdkOAuthService {
     private void checkAuthProvider(Project project, AuthProvider provider) {
         if (project.getAuthProviders() == null ||
                 project.getAuthProviders().stream().noneMatch(p -> p.name().equals(provider.name()))) {
-            throw new RuntimeException(provider + " OAuth n'est pas activé pour ce projet");
+            throw ApiException.badRequest(provider + " OAuth n'est pas activé pour ce projet");
         }
     }
 
+    /**
+     * Crée l'utilisateur au premier passage, ouvre une session et renvoie un jeton
+     * d'accès SDK propre au projet (vérifiable via /sdk/admin/verify-token).
+     */
     private String processOAuthUser(Project project, String email, String firstName, String lastName) {
-        ProjectUser user = projectUserRepository
-                .findByEmailAndProjectId(email, project.getId())
-                .orElseGet(() -> {
-                    ProjectUser newUser = ProjectUser.builder()
-                            .email(email)
-                            .firstName(firstName)
-                            .lastName(lastName)
-                            .password(UUID.randomUUID().toString())
-                            .project(project)
-                            .enabled(true)
-                            .build();
-                    return projectUserRepository.save(newUser);
-                });
+        var existing = projectUserRepository.findByEmailAndProjectId(email, project.getId());
 
-        String sessionToken = UUID.randomUUID().toString();
+        if (existing.isPresent() && !existing.get().isEnabled()) {
+            throw ApiException.forbidden("Compte désactivé");
+        }
+
+        if (existing.isEmpty()) {
+            ProjectUser newUser = ProjectUser.builder()
+                    .email(email)
+                    .firstName(firstName)
+                    .lastName(lastName)
+                    // Mot de passe inutilisable : connexion uniquement via OAuth (ou reset)
+                    .password(passwordEncoder.encode(UUID.randomUUID().toString()))
+                    .project(project)
+                    .enabled(true)
+                    .build();
+            projectUserRepository.save(newUser);
+            webhookService.send(project.getId(), WebhookEvent.USER_CREATED, Map.of(
+                    "email", email,
+                    "firstName", firstName,
+                    "lastName", lastName
+            ));
+        }
+
         sdkSessionService.createSession(project.getId(), email, null, null);
-        return sessionToken;
+        return jwtUtil.generateSdkAccessToken(email, project.getId());
     }
 
     @SuppressWarnings("unchecked")
@@ -239,13 +241,13 @@ public class SdkOAuthService {
         );
 
         List<Map<String, Object>> emails = response.getBody();
-        if (emails == null) throw new RuntimeException("Email GitHub introuvable");
+        if (emails == null) throw ApiException.badRequest("Email GitHub introuvable");
 
         return emails.stream()
                 .filter(e -> Boolean.TRUE.equals(e.get("primary")))
                 .map(e -> (String) e.get("email"))
                 .findFirst()
-                .orElseThrow(() -> new RuntimeException("Email GitHub introuvable"));
+                .orElseThrow(() -> ApiException.badRequest("Email GitHub introuvable"));
     }
 
     private String buildRedirectUrl(Project project, String token, String email, String firstName, String lastName) {
@@ -265,7 +267,7 @@ public class SdkOAuthService {
 
     private Project validateProject(String publicKey) {
         return projectRepository.findByPublicKey(publicKey)
-                .orElseThrow(() -> new RuntimeException("Clé publique invalide"));
+                .orElseThrow(() -> ApiException.notFound("Clé publique invalide"));
     }
 
     private String encode(String value) {

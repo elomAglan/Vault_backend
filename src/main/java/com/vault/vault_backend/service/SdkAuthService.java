@@ -1,5 +1,6 @@
 package com.vault.vault_backend.service;
 
+import com.vault.vault_backend.exception.ApiException;
 import com.vault.vault_backend.dto.SdkAuthResponseDTO;
 import com.vault.vault_backend.dto.SdkLoginDTO;
 import com.vault.vault_backend.dto.SdkRegisterDTO;
@@ -36,7 +37,7 @@ public class SdkAuthService {
         Project project = getProjectByPublicKey(publicKey);
 
         if (projectUserRepository.existsByEmailAndProjectId(dto.getEmail(), project.getId())) {
-            throw new RuntimeException("Email déjà utilisé dans ce projet");
+            throw ApiException.conflict("Email déjà utilisé dans ce projet");
         }
 
         ProjectUser user = ProjectUser.builder()
@@ -56,7 +57,7 @@ public class SdkAuthService {
                 "lastName", user.getLastName()
         ));
 
-        return buildResponse(user);
+        return buildResponse(user, project);
     }
 
     // ===================== LOGIN =====================
@@ -74,7 +75,7 @@ public class SdkAuthService {
         }
 
         if (!user.isEnabled()) {
-            throw new RuntimeException("Compte désactivé");
+            throw ApiException.forbidden("Compte désactivé");
         }
 
         webhookService.send(project.getId(), WebhookEvent.USER_LOGIN, Map.of(
@@ -88,25 +89,26 @@ public class SdkAuthService {
                 request.getHeader("User-Agent")
         );
 
-        return buildResponse(user);
+        return buildResponse(user, project);
     }
 
     // ===================== UTILITAIRES =====================
 
     private Project getProjectByPublicKey(String publicKey) {
         return projectRepository.findByPublicKey(publicKey)
-                .orElseThrow(() -> new RuntimeException("Clé publique invalide"));
+                .orElseThrow(() -> ApiException.notFound("Clé publique invalide"));
     }
 
-    private SdkAuthResponseDTO buildResponse(ProjectUser user) {
-        String accessToken  = jwtUtil.generateAccessToken(user.getEmail(), "USER");
-        String refreshToken = jwtUtil.generateRefreshToken(user.getEmail());
+    /** Jetons propres au projet : inutilisables sur un autre projet ou sur le dashboard. */
+    private SdkAuthResponseDTO buildResponse(ProjectUser user, Project project) {
+        String accessToken  = jwtUtil.generateSdkAccessToken(user.getEmail(), project.getId());
+        String refreshToken = jwtUtil.generateSdkRefreshToken(user.getEmail(), project.getId());
 
         return SdkAuthResponseDTO.builder()
                 .accessToken(accessToken)
                 .refreshToken(refreshToken)
                 .tokenType("Bearer")
-                .expiresIn(900)
+                .expiresIn(jwtUtil.getAccessTokenTtlSeconds())
                 .email(user.getEmail())
                 .firstName(user.getFirstName())
                 .lastName(user.getLastName())
